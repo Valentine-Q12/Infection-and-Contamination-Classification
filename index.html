@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Surgical Wound Infection Checker</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #0284c7;
+      --accent-hover: #0369a1;
+      --border: #e2e8f0;
+      --warn-bg: #fef3c7;
+      --warn-text: #92400e;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.6; }
+    .container { max-width: 780px; margin: 0 auto; padding: 2rem 1rem 4rem; }
+    h1 { margin-bottom: 0.25rem; }
+    .subtitle { color: var(--muted); margin-top: 0; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.5rem;
+      margin-top: 1.25rem;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .disclaimer {
+      background: var(--warn-bg);
+      color: var(--warn-text);
+      padding: 0.85rem 1rem;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      margin-top: 1rem;
+    }
+    .upload-box {
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 1.5rem;
+      text-align: center;
+      margin-bottom: 1rem;
+    }
+    #preview { max-width: 100%; max-height: 300px; border-radius: 8px; margin-top: 1rem; display: none; }
+    button {
+      background: var(--accent);
+      color: white;
+      border: none;
+      padding: 0.75rem 1.5rem;
+      border-radius: 8px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: var(--accent-hover); }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    #resultBox { margin-top: 1rem; display: none; }
+    .result-badge {
+      display: inline-block;
+      padding: 0.35rem 0.75rem;
+      border-radius: 999px;
+      background: #e0f2fe;
+      color: #0369a1;
+      font-weight: 600;
+      margin-bottom: 0.5rem;
+    }
+    pre {
+      background: #f1f5f9;
+      padding: 0.75rem;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-size: 0.82rem;
+    }
+    ul { padding-left: 1.25rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Surgical Wound Infection Checker</h1>
+    <p class="subtitle">Upload a photo to analyze it with the AI classification model and review infection prevention tips.</p>
+
+    <div class="disclaimer">
+      <strong>Educational Disclaimer:</strong> This tool is a science fair project for informational purposes only. It is not a medical device and cannot diagnose an infection. Always consult a healthcare professional for wound concerns.
+    </div>
+
+    <div class="card">
+      <h2>1. Analyze an Image</h2>
+      <div class="upload-box">
+        <input type="file" id="fileInput" accept="image/*" />
+        <br />
+        <img id="preview" alt="Uploaded preview" />
+      </div>
+      <button id="analyzeBtn" disabled>Analyze Image</button>
+
+      <div id="resultBox">
+        <h3>Model Result</h3>
+        <div id="summary"></div>
+        <details>
+          <summary style="cursor:pointer; color:#475569; font-size:0.9rem;">View raw API response</summary>
+          <pre id="rawOutput"></pre>
+        </details>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>2. Common Signs of Surgical Site Infections</h2>
+      <ul>
+        <li><strong>Increasing redness or warmth</strong> spreading outward from the incision.</li>
+        <li><strong>Swelling or worsening pain</strong> after the first couple of days of healing.</li>
+        <li><strong>Cloudy, yellow, or foul-smelling drainage (pus)</strong> coming from the wound.</li>
+        <li><strong>Fever, chills,</strong> or feeling generally unwell.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>3. How to Avoid Infections</h2>
+      <ul>
+        <li><strong>Wash your hands first:</strong> Always scrub with soap and water for 20 seconds before touching the incision or changing bandages.</li>
+        <li><strong>Keep it clean and dry:</strong> Follow your doctor's instructions for cleaning and showering, and pat gently dry with a clean towel.</li>
+        <li><strong>Change dressings properly:</strong> Replace damp or soiled bandages promptly with sterile supplies.</li>
+        <li><strong>Don't pick or scratch:</strong> Leave stitches, staples, and scabs undisturbed to keep bacteria out.</li>
+        <li><strong>Watch your nutrition & hydration:</strong> Protein, vitamin C, zinc, and plenty of water support tissue repair.</li>
+      </ul>
+    </div>
+  </div>
+
+  <script>
+    const fileInput = document.getElementById('fileInput');
+    const preview = document.getElementById('preview');
+    const analyzeBtn = document.getElementById('analyzeBtn');
+    const resultBox = document.getElementById('resultBox');
+    const summary = document.getElementById('summary');
+    const rawOutput = document.getElementById('rawOutput');
+
+    let base64Image = '';
+
+    fileInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        preview.src = reader.result;
+        preview.style.display = 'inline-block';
+        // Strip the "data:image/...;base64," prefix for Roboflow
+        base64Image = reader.result.split(',')[1];
+        analyzeBtn.disabled = false;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    analyzeBtn.addEventListener('click', async () => {
+      analyzeBtn.disabled = true;
+      analyzeBtn.textContent = 'Analyzing...';
+      resultBox.style.display = 'none';
+
+      try {
+        const res = await fetch('/api/analyze', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ imageBase64: base64Image })
+        });
+        const data = await res.json();
+
+        rawOutput.textContent = JSON.stringify(data, null, 2);
+
+        // Try to extract the top prediction automatically from Roboflow workflow output
+        const firstOutput = data?.outputs?.[0];
+        const topPred =
+          firstOutput?.predictions?.predictions?.[0] ||
+          firstOutput?.predictions?.top ||
+          firstOutput?.model_predictions;
+
+        if (typeof topPred === 'string') {
+          const conf = firstOutput?.predictions?.confidence;
+          summary.innerHTML = `<span class="result-badge">${topPred}${conf ? ` (${(conf * 100).toFixed(1)}%)` : ''}</span>`;
+        } else if (topPred && topPred.class) {
+          summary.innerHTML = `<span class="result-badge">${topPred.class} (${(topPred.confidence * 100).toFixed(1)}%)</span>`;
+        } else {
+          summary.innerHTML = `<p>Prediction received! Expand "View raw API response" below to inspect your workflow's exact JSON fields.</p>`;
+        }
+
+        resultBox.style.display = 'block';
+      } catch (err) {
+        summary.innerHTML = `<p style="color:#b91c1c;">Error: ${err.message}</p>`;
+        resultBox.style.display = 'block';
+      } finally {
+        analyzeBtn.disabled = false;
+        analyzeBtn.textContent = 'Analyze Image';
+      }
+    });
+  </script>
+</body>
+</html>
